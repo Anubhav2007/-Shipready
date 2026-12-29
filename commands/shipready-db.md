@@ -75,7 +75,7 @@ cannot audit it in v1.0.0.
 
 ## Audit procedure
 
-Load `database.md` in full before starting. Every check below maps directly to a rule in that file — do not introduce checks that aren't defined there.
+Load `dimensions/database.md` in full before starting. Every check below maps directly to a rule in that file — do not introduce checks that aren't defined there.
 
 ### Step 1 — Locate database-layer files
 

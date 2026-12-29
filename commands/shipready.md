@@ -246,7 +246,7 @@ In v1.0.0, the stack is fixed:
 | Language | TypeScript (strict mode) | Type safety required |
 | Database | PostgreSQL | Production-grade relational DB |
 | ORM | Prisma | Type-safe queries, migrations |
-| Auth | NextAuth.js v5 | Sessions, OAuth, JWT |
+| Auth | NextAuth.js v4 | Sessions, OAuth, JWT |
 | Styling | Tailwind CSS | Utility-first, no runtime |
 | Forms | react-hook-form + Zod | Validation, performance |
 | Logging | Pino | Structured, production-grade |
@@ -257,7 +257,7 @@ In v1.0.0, the stack is fixed:
 
 **1.4 Schema design**
 
-Design the full database schema before writing any code. Load `database.md` Rule 1 for entity extraction and base field requirements.
+Design the full database schema before writing any code. Load `dimensions/database.md` Rule 1 for entity extraction and base field requirements.
 
 **1.5 API surface design**
 
@@ -271,9 +271,13 @@ Before generating any code, output the complete project tree:
 
 ```
 my-app/
+├── .dockerignore
 ├── .env.example
 ├── .env.local              # gitignored, never committed
 ├── .gitignore
+├── .github/
+│   └── workflows/
+│       └── ci.yml
 ├── Dockerfile
 ├── README.md
 ├── SHIPREADY.md
@@ -313,15 +317,22 @@ my-app/
 │   │   ├── forms/              # feature-specific forms
 │   │   └── [feature components...]
 │   ├── lib/
+│   │   ├── api-response.ts     # canonical { error, details?, code? } helpers
 │   │   ├── prisma.ts           # singleton client
-│   │   ├── auth.ts             # NextAuth config
+│   │   ├── auth.ts             # NextAuth v4 config
+│   │   ├── auth/password.ts    # bcrypt hash/verify (cost 12)
+│   │   ├── constants.ts        # named business-rule constants
+│   │   ├── env.ts              # Zod startup env validation
+│   │   ├── redis.ts            # shared Upstash Redis client
+│   │   ├── utils.ts            # cn() helper (clsx + tailwind-merge)
 │   │   ├── validations/        # Zod schemas (one per resource)
 │   │   ├── rate-limit.ts       # Upstash rate limiter
 │   │   ├── logger.ts           # Pino instance
 │   │   └── [feature libs...]
 │   ├── middleware.ts            # auth + CORS + security headers
 │   └── types/
-│       └── index.ts            # shared TypeScript types
+│       ├── index.ts            # shared TypeScript types
+│       └── next-auth.d.ts      # session/JWT augmentation
 ├── tsconfig.json
 └── tailwind.config.ts
 ```
@@ -352,11 +363,13 @@ Generate files in this exact order so later files can reference earlier ones. Lo
 
 **3.9** `src/lib/env.ts` — Zod startup validation. See `dimensions/environment.md` Rule 1.
 
-**3.10** `src/lib/rate-limit.ts` — Upstash Redis rate limiter. See `dimensions/security.md` Rule 4.
+**3.10** `src/lib/redis.ts` + `src/lib/rate-limit.ts` — Shared Upstash Redis client and rate limiter. See `dimensions/security.md` Rule 4.
 
-**3.11** `src/middleware.ts` — Auth + CORS + security headers. See `dimensions/security.md` Rule 2.
+**3.11** `src/lib/api-response.ts` + `src/lib/constants.ts` + `src/lib/utils.ts` — Canonical error response helpers, named constants, and `cn()` helper.
 
-**3.12** `src/lib/auth.ts` — NextAuth v5 config. See `dimensions/security.md` Rule 1.
+**3.12** `src/middleware.ts` — Auth + `/admin` & `/api/admin` role guards + CORS + security headers. See `dimensions/security.md` Rule 2.
+
+**3.13** `src/lib/auth/password.ts` + `src/lib/auth.ts` + `src/types/next-auth.d.ts` — NextAuth.js v4 config and bcrypt helpers. See `dimensions/security.md` Rule 1.
 
 ---
 

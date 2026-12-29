@@ -11,5 +11,6 @@
     .\install-skill.ps1 --uninstall
 #>
 
-$ScriptPath = Split-Path -Parent $MyInvocation.MyCommand.Definition
-node "$ScriptPath\bin\install.js" $args
+node "$PSScriptRoot\bin\install.js" @args
+exit $LASTEXITCODE
+

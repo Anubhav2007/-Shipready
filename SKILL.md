@@ -50,7 +50,8 @@ PASS 2 triggers when:
 - AND a SHIPREADY.md already exists in the project root
 
 AUDIT MODE triggers when:
-- User types any sub-command: /shipready:scan, /shipready:fix, /shipready:scan:security, /shipready:fix:db, /shipready:teach, /shipready:score, /shipready:prelaunch, /shipready:dry-run, /shipready:triage, or any other sub-command listed in the AUDIT MODE section
+- User types any v1.0.0 audit sub-command: `/shipready:db`, `/shipready:security`, `/shipready:score` (see `commands/shipready-db.md`, `commands/shipready-security.md`, `commands/shipready-score.md`)
+- Or any extended/v1.1 audit sub-command listed in the AUDIT MODE section below (when running directly from this flat skill file)
 
 If /shipready is typed with no description and no SHIPREADY.md exists:
 - Reply with exactly: "Usage: /shipready [describe your app] — Example: /shipready restaurant booking app with admin panel"
@@ -85,13 +86,13 @@ SECURITY
 Rate limit every auth endpoint (login, signup, password reset) and every public form submission. Use @upstash/ratelimit with Upstash Redis if UPSTASH_REDIS_REST_URL is in env, otherwise fall back to a lightweight in-memory rate limiter using a Map and timestamps — document this fallback in SHIPREADY.md as a missing requirement to upgrade in Pass 2. Validate every API route input with Zod before any other logic runs. Configure security headers using the next-safe or helmet approach appropriate for the stack. Protect all /admin/* and /api/admin/* routes with auth middleware. Hash all passwords with bcrypt at 12 rounds. Validate all required environment variables at application startup in lib/env.ts using Zod — throw a descriptive error if any required var is missing so the developer knows immediately what to fix.
 
 ERROR HANDLING
-Wrap every database call, external API call, and file system operation in try/catch. Log errors with a structured logger (pino), never console.log. Never return error stack traces or internal messages to the client. Return consistent error shape from every API route: { success: false, error: "human readable message" }. Add a React error boundary component that catches component-level crashes and shows a useful UI instead of a blank screen. Every async operation either has .catch() handling or is inside try/catch.
+Wrap every database call, external API call, and file system operation in try/catch. Log errors with a structured logger (pino), never console.log. Never return error stack traces or internal messages to the client. Return consistent error shape from every API route: { error: "human readable message", details?: unknown, code?: string }. Add a React error boundary component that catches component-level crashes and shows a useful UI instead of a blank screen. Every async operation either has .catch() handling or is inside try/catch.
 
 DATABASE
-Use Prisma as the ORM with PostgreSQL. Use the singleton pattern for the Prisma client in lib/db.ts to prevent connection exhaustion. Add a database index for every foreign key field and every field that appears in a WHERE clause in your queries. Wrap every operation that involves two or more database writes in a Prisma transaction. Generate a migrations folder with an initial migration file. Generate a seed file in prisma/seed.ts with realistic demo data — not "Test User" and "Sample Post" but data that reflects the actual domain of the app.
+Use Prisma as the ORM with PostgreSQL. Use the singleton pattern for the Prisma client in src/lib/prisma.ts to prevent connection exhaustion. Add a database index for every foreign key field and every field that appears in a WHERE clause in your queries. Wrap every operation that involves two or more database writes in a Prisma transaction. Generate a migrations folder with an initial migration file. Generate a seed file in prisma/seed.ts with realistic demo data — not "Test User" and "Sample Post" but data that reflects the actual domain of the app.
 
 API DESIGN
-Every API route validates its request body and URL params with a Zod schema defined in lib/validations.ts before touching the database. Every route returns the consistent response shape. Every list endpoint includes pagination with page and limit query params and returns total count. Use correct HTTP status codes: 200 for success, 201 for created, 400 for validation errors, 401 for unauthenticated, 403 for unauthorized, 404 for not found, 429 for rate limited, 500 for server errors. Never expose raw database IDs in public API responses without authentication.
+Every API route validates its request body and URL params with a Zod schema defined in src/lib/validations/[resource].ts before touching the database. Every route returns the consistent response shape. Every list endpoint includes pagination with page and limit query params and returns total count. Use correct HTTP status codes: 200 for success, 201 for created, 400 for validation errors, 401 for unauthenticated, 403 for unauthorized, 404 for not found, 429 for rate limited, 500 for server errors. Never expose raw database IDs in public API responses without authentication.
 
 ENVIRONMENT AND CONFIG
 Every secret and configuration value comes from process.env. Generate a complete .env.example that lists every variable the app needs, with a comment on each line explaining what it is and where to get it, and a safe placeholder value. Add .env to .gitignore. Add .env.local to .gitignore. Validate all required env vars at startup and throw with a message that names the missing variable.
@@ -116,21 +117,28 @@ tsconfig.json — strict mode enabled
 prisma/schema.prisma — full schema with all models, relations, and indexes
 prisma/migrations/001_init/migration.sql — initial migration
 prisma/seed.ts — realistic demo data
-lib/env.ts — Zod env validation, throws on missing required vars
-lib/db.ts — Prisma singleton
-lib/auth.ts — NextAuth config with providers, callbacks, session handling
-lib/logger.ts — Pino instance configured for dev and production
-lib/validations.ts — all Zod schemas for every API route
-lib/rate-limit.ts — rate limiter setup with Redis or in-memory fallback
-middleware.ts — route protection for admin and authenticated routes
-app/api/health/route.ts — health check endpoint
-[all other API routes]
-[all page components]
-[all shared UI components]
-components/error-boundary.tsx — React error boundary
-components/ui/ — reusable Button, Input, Label, Alert, Spinner components
+src/lib/env.ts — Zod env validation, throws on missing required vars
+src/lib/prisma.ts — Prisma singleton
+src/lib/auth.ts — NextAuth.js v4 config with providers, callbacks, session handling
+src/lib/auth/password.ts — bcrypt hash/verify (cost 12)
+src/lib/logger.ts — Pino instance configured for dev and production
+src/lib/api-response.ts — canonical { error, details?, code? } helpers
+src/lib/redis.ts — shared Upstash Redis client
+src/lib/validations/[resource].ts — Zod schemas per resource
+src/lib/rate-limit.ts — rate limiter setup with Redis or in-memory fallback
+src/lib/utils.ts — cn() helper (clsx + tailwind-merge)
+src/middleware.ts — route protection for /admin/*, /api/admin/*, and authenticated routes
+src/app/api/health/route.ts — health check endpoint
+[all other API routes under src/app/api/v1/]
+[all page components under src/app/]
+[all shared UI components under src/components/]
+src/app/error.tsx — root error boundary ('use client')
+src/app/not-found.tsx — custom 404 page
+src/components/ui/ — reusable Button, Input, Label, Alert, Skeleton, EmptyState, ErrorState, Pagination, Spinner components
+.dockerignore — excludes node_modules, .next, .env*, logs, .git
 Dockerfile — multi-stage production build
-docker-compose.yml — app and postgres services
+docker-compose.yml — app, postgres, and redis services
+.github/workflows/ci.yml — lint, build, and Docker CI workflow
 README.md — complete setup and deployment guide
 SHIPREADY.md — Pass 1 audit report
 
@@ -142,11 +150,11 @@ No hardcoded secrets anywhere in any file.
 Rate limiting exists on every auth endpoint and every public form API route.
 Zod validation exists on every API route before any database access.
 Auth middleware protects all /admin/* routes and /api/admin/* routes.
-Prisma singleton pattern used in lib/db.ts.
+Prisma singleton pattern used in src/lib/prisma.ts.
 Every database call is inside try/catch.
 Every form component has loading, error, and success states.
-A 404 page exists at app/not-found.tsx.
-/api/health route exists and returns correct shape.
+A 404 page exists at src/app/not-found.tsx.
+/api/health route exists and returns correct shape (200 healthy, 503 DB down).
 Dockerfile exists and uses multi-stage build.
 .env.example contains every env var the app references.
 README.md contains complete setup steps.
@@ -171,7 +179,7 @@ Pass: 1 of 2
 
 ## Exact steps to run this app
 1. npm install
-2. cp .env.example .env
+2. cp .env.example .env.local
 3. [instructions for each env var that is required before the app starts]
 4. npx prisma migrate dev --name init
 5. npx prisma db seed
@@ -224,7 +232,7 @@ Dimensions covered: 8/8
 
 Next steps:
   1. npm install
-  2. cp .env.example .env → fill in your values
+  2. cp .env.example .env.local → fill in your values
   3. npx prisma migrate dev --name init
   4. npx prisma db seed
   5. npm run dev
@@ -247,9 +255,9 @@ Before touching any file, read the existing SHIPREADY.md. Extract the app name, 
 ### Phase 2 — Identify What Changes
 
 Compare the Pass 1 smart defaults and fallbacks against full production requirements. Produce an internal list of every file that needs to change. Common Pass 2 upgrades:
-- lib/rate-limit.ts: replace in-memory Map with @upstash/ratelimit
+- src/lib/rate-limit.ts: replace in-memory Map with @upstash/ratelimit
 - Any route using the in-memory rate limiter: update the import
-- lib/env.ts: add UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN to required vars
+- src/lib/env.ts: add UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN to required vars
 - .env.example: add Upstash variables with instructions
 - Any other Pass 1 fallbacks documented in SHIPREADY.md
 
@@ -258,9 +266,9 @@ Compare the Pass 1 smart defaults and fallbacks against full production requirem
 Print this before changing any file:
 
 Pass 2 — updating [N] files:
-  lib/rate-limit.ts     replacing in-memory rate limiter with Upstash Redis
-  lib/env.ts            adding Upstash env var validation
-  .env.example          adding UPSTASH_* variables
+  src/lib/rate-limit.ts     replacing in-memory rate limiter with Upstash Redis
+  src/lib/env.ts            adding Upstash env var validation
+  .env.example              adding UPSTASH_* variables
   [any other files]
 
 Regenerating...
@@ -342,13 +350,15 @@ Every issue report follows this exact format:
   Why it matters: [one sentence in plain English explaining the real-world consequence if this is not fixed]
   How to fix: [specific actionable fix, not "consider adding validation" but "add this Zod schema before line 12"]
 
+Every app starts with a Ship Score of 100. Core v1.0.0 commands are `/shipready`, `/shipready:db`, `/shipready:security`, and `/shipready:score` (see `commands/`). Additional commands below are extended audit workflows planned for v1.1+.
+
 ### /shipready:scan
 Audit the entire codebase across all 8 dimensions. Report every issue found. Do not change any file. After the report, ask: "Fix all? Fix CRITICAL and HIGH only? Fix one category at a time? Or report only?"
 
-### /shipready:scan:security
+### /shipready:scan:security (alias: /shipready:security)
 Audit only the Security dimension. Check: hardcoded secrets, missing input validation, SQL injection risks (raw queries with user input), XSS vulnerabilities, missing CSRF protection, unprotected admin routes, missing rate limiting on auth endpoints, weak or missing security headers, JWT issues, sensitive data in logs. Report all findings. Do not change any file.
 
-### /shipready:scan:db
+### /shipready:scan:db (alias: /shipready:db)
 Audit only the Database dimension. Check: missing connection pooling or singleton pattern, missing transactions on multi-step writes, missing indexes on foreign keys and queried fields, raw SQL with string concatenation, missing migration files, passwords in plaintext, missing error handling on DB calls. Report all findings. Do not change any file.
 
 ### /shipready:scan:api
@@ -411,13 +421,13 @@ Read the codebase. Calculate and print the Ship Score only. Do not fix anything.
 Ship Score: [X]/100
 
 Breakdown:
-  Security        [X]/20
-  Error Handling  [X]/10
+  Security        [X]/15
   Database        [X]/15
-  API Design      [X]/15
+  Error Handling  [X]/10
+  API Design      [X]/10
   Environment     [X]/10
-  Performance     [X]/10
-  Frontend        [X]/10
+  Performance     [X]/15
+  Frontend        [X]/15
   DevOps          [X]/10
 
 Top issues affecting score:
@@ -549,13 +559,13 @@ LOW issue: -1 point each
 Floor is 0. Score cannot go below 0.
 
 Category weights for the breakdown display:
-Security: 20 points maximum
-Error Handling: 10 points maximum
+Security: 15 points maximum
 Database: 15 points maximum
-API Design: 15 points maximum
+Error Handling: 10 points maximum
+API Design: 10 points maximum
 Environment and Config: 10 points maximum
-Performance: 10 points maximum
-Frontend: 10 points maximum
+Performance: 15 points maximum
+Frontend: 15 points maximum
 DevOps: 10 points maximum
 
 Verdicts:
@@ -580,4 +590,4 @@ App: [name] | Stack: [stack] | Ship Score: [X]/100
 At the bottom of every SHIPREADY.md, always include:
 
 ---
-Generated by shipready — github.com/YOURUSERNAME/shipready
+Generated by shipready — https://github.com/Anubhav2007/-Shipready

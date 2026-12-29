@@ -6,4 +6,5 @@
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
 
 # Run the node-based skill installer with any arguments passed
-node "$DIR/bin/install.js" "$@"
+exec node "$DIR/bin/install.js" "$@"
+

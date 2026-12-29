@@ -121,8 +121,8 @@ export async function GET(request: NextRequest) {
 
   const { searchParams } = request.nextUrl
   const parsed = paginationSchema.safeParse({
-    page: searchParams.get('page'),
-    limit: searchParams.get('limit'),
+    page: searchParams.get('page') ?? undefined,
+    limit: searchParams.get('limit') ?? undefined,
   })
 
   if (!parsed.success) {
@@ -181,7 +181,7 @@ Every field that appears in a `where` clause, `orderBy` clause, or a relation jo
 - Single-field queries → `@@index([field])`
 - Compound queries used together → `@@index([field1, field2])`
 - Unique lookups → `@@unique([field])` (also creates an index)
-- Foreign keys → indexed automatically by Prisma when `@relation` is used
+- Foreign keys → MUST be indexed explicitly with `@@index([foreignKey])` on PostgreSQL (unlike MySQL/InnoDB, PostgreSQL and Prisma do not auto-index foreign key columns)
 
 **Template — every model with indexes:**
 ```prisma
@@ -322,10 +322,9 @@ const restaurants = await fetch('/api/v1/restaurants', {
   next: { revalidate: 60 },
 })
 
-// User's own bookings — never cached
+// User's own bookings — never cached (uses session cookie on same origin)
 const bookings = await fetch('/api/v1/bookings', {
   cache: 'no-store',
-  headers: { Authorization: `Bearer ${token}` },
 })
 ```
 
@@ -564,13 +563,15 @@ Next.js App Router server components do not add to the JavaScript bundle. Use th
 ```typescript
 // ✅ Server component — no 'use client', no JS bundle contribution
 // src/app/(dashboard)/bookings/page.tsx
-import { getBookings } from '@/lib/bookings'
+import { redirect } from 'next/navigation'
+import { listBookings } from '@/lib/bookings'
 import { BookingList } from '@/components/bookings/BookingList'
 import { getCurrentUser } from '@/lib/queries/session'
 
 export default async function BookingsPage() {
   const user = await getCurrentUser()
-  const bookings = await getBookings(user.id, { page: 1, limit: 20 })
+  if (!user) redirect('/login')
+  const bookings = await listBookings(user.id, { page: 1, limit: 20 })
   return <BookingList initialData={bookings} />
 }
 ```

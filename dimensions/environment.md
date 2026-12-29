@@ -53,6 +53,7 @@ const envSchema = z.object({
 const _env = envSchema.safeParse(process.env)
 
 if (!_env.success) {
+  // Intentional exception to Error Handling Rule 3.1: logger cannot run before env validates
   console.error('❌ Invalid environment variables:')
   console.error(JSON.stringify(_env.error.format(), null, 2))
   throw new Error('Invalid environment variables. Check .env.example for required values.')
@@ -117,7 +118,7 @@ NODE_ENV=development
 DATABASE_URL="postgresql://appuser:changeme@localhost:5432/appdb"
 
 # ──────────────────────────────────────────────────────────────────────────
-# AUTHENTICATION (NextAuth v5)
+# AUTHENTICATION (NextAuth.js v4)
 # ──────────────────────────────────────────────────────────────────────────
 
 # Random secret used to sign session JWTs. Generate with:
@@ -209,15 +210,16 @@ if (process.env.NODE_ENV === 'production') { ... }
 
 ```typescript
 // next.config.ts
-const nextConfig = {
+// Disable Next.js telemetry in CI/Docker via NEXT_TELEMETRY_DISABLED=1 env var
+import type { NextConfig } from 'next'
+
+const nextConfig: NextConfig = {
   output: 'standalone',
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: 'images.unsplash.com' },
     ],
   },
-  // Disable telemetry collection in CI/Docker builds
-  ...(process.env.CI && { telemetry: false }),
 }
 
 export default nextConfig

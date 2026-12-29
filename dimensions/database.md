@@ -353,10 +353,10 @@ async function main() {
   })
 
   const restaurant1 = await prisma.restaurant.upsert({
-    where: { id: 'seed-restaurant-1' },
+    where: { id: '11111111-1111-4111-8111-111111111101' },
     update: {},
     create: {
-      id: 'seed-restaurant-1',
+      id: '11111111-1111-4111-8111-111111111101',
       name: 'The Golden Spoon',
       cuisine: 'Italian',
       address: '123 Main St, Springfield',
@@ -365,10 +365,10 @@ async function main() {
   })
 
   const restaurant2 = await prisma.restaurant.upsert({
-    where: { id: 'seed-restaurant-2' },
+    where: { id: '11111111-1111-4111-8111-111111111102' },
     update: {},
     create: {
-      id: 'seed-restaurant-2',
+      id: '11111111-1111-4111-8111-111111111102',
       name: 'Sakura Sushi',
       cuisine: 'Japanese',
       address: '456 Oak Ave, Springfield',
@@ -376,11 +376,23 @@ async function main() {
     },
   })
 
-  await prisma.booking.upsert({
-    where: { id: 'seed-booking-1' },
+  const restaurant3 = await prisma.restaurant.upsert({
+    where: { id: '11111111-1111-4111-8111-111111111103' },
     update: {},
     create: {
-      id: 'seed-booking-1',
+      id: '11111111-1111-4111-8111-111111111103',
+      name: 'Bistro Verde',
+      cuisine: 'Mediterranean',
+      address: '789 Pine Rd, Springfield',
+      capacity: 32,
+    },
+  })
+
+  await prisma.booking.upsert({
+    where: { id: '22222222-2222-4222-8222-222222222201' },
+    update: {},
+    create: {
+      id: '22222222-2222-4222-8222-222222222201',
       userId: user1.id,
       restaurantId: restaurant1.id,
       date: new Date(Date.now() + 86400000 * 2),
@@ -390,14 +402,27 @@ async function main() {
   })
 
   await prisma.booking.upsert({
-    where: { id: 'seed-booking-2' },
+    where: { id: '22222222-2222-4222-8222-222222222202' },
     update: {},
     create: {
-      id: 'seed-booking-2',
+      id: '22222222-2222-4222-8222-222222222202',
       userId: user2.id,
       restaurantId: restaurant2.id,
       date: new Date(Date.now() + 86400000 * 5),
       guestCount: 2,
+      status: 'PENDING',
+    },
+  })
+
+  await prisma.booking.upsert({
+    where: { id: '22222222-2222-4222-8222-222222222203' },
+    update: {},
+    create: {
+      id: '22222222-2222-4222-8222-222222222203',
+      userId: user1.id,
+      restaurantId: restaurant3.id,
+      date: new Date(Date.now() + 86400000 * 7),
+      guestCount: 6,
       status: 'PENDING',
     },
   })
@@ -453,7 +478,6 @@ export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
     log: [
-      { emit: 'event', level: 'query' },
       { emit: 'event', level: 'error' },
       { emit: 'event', level: 'warn' },
     ],
@@ -461,6 +485,10 @@ export const prisma =
 
 prisma.$on('error', (e) => {
   logger.error({ err: e }, 'Prisma error')
+})
+
+prisma.$on('warn', (e) => {
+  logger.warn({ warning: e }, 'Prisma warning')
 })
 
 if (process.env.NODE_ENV !== 'production') {

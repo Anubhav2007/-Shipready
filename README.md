@@ -26,7 +26,7 @@ Every file written or audited by `shipready` is checked against these 8 core gui
 | :--- | :--- |
 | **1. Security** | Password hashing (bcrypt 12 rounds), JWT sessions via NextAuth, Zod input validation, CORS whitelist, NextRequest middleware security headers, route guards for `/admin/*` and `/api/admin/*`, rate limiting on auth endpoints. |
 | **2. Database** | Singleton Prisma client (avoids connection leaks), explicit database indexes on all foreign keys and query `WHERE` clauses, Prisma transactions on multi-step writes, database seeding with realistic domain data, schema migrations. |
-| **3. Error Handling** | Structured Pino logger (redacting secrets), consistent client-safe JSON error shapes (`{success: false, error: "..."}`), custom React error boundaries, 404/500 routing templates. |
+| **3. Error Handling** | Structured Pino logger (redacting secrets), consistent client-safe JSON error shapes (`{ error: "...", details?, code? }`), custom React error boundaries, 404/500 routing templates. |
 | **4. API Design** | RESTful conventions (GET/POST/PUT/DELETE), request validation with Zod in `lib/validations.ts`, pagination on list endpoints, correct HTTP status codes (200, 201, 400, 401, 403, 404, 429, 500). |
 | **5. Environment** | Comprehensive `.env.example` templates, strict startup validation with Zod in `lib/env.ts` (throws fatal error on missing required variables), zero hardcoded secrets. |
 | **6. Performance** | Pagination everywhere, selective field queries (`select` / `include`), unoptimized resource protection, Next.js optimized fonts/images, static/ISR page logic. |
@@ -91,10 +91,11 @@ If you choose not to run the scripts, you can place the rules files manually bas
 | Tool | Rule Location | Format / File Name |
 | :--- | :--- | :--- |
 | **Claude Code** | `~/.claude/skills/shipready/` | Copy `SKILL.md`, `commands/`, `dimensions/`, and `templates/` folders. |
-| **Cursor** | `.cursor/rules/shipready.mdc` | Combine files (done automatically via `install-skill`) with rule frontmatter. |
-| **Windsurf** | `.windsurf/rules/shipready.md` | Single flat markdown instruction file. |
-| **Cline** | `.clinerules/shipready.md` | Placed at your project root. |
-| **GitHub Copilot**| `.github/copilot-instructions.md` | Appended inside project configuration. |
+| **Cursor** | `.cursor/rules/shipready.mdc` | Consolidated markdown rule file with `.mdc` frontmatter (global and project). |
+| **Windsurf** | `.windsurf/rules/shipready.md` | Single flat markdown instruction file (global and project). |
+| **Cline** | `~/.clinerules` or `.clinerules/shipready.md` | Marked block in `.clinerules` file, or standalone file if `.clinerules/` is a directory. |
+| **GitHub Copilot**| `.github/copilot-instructions.md` | Appended as a marked block inside project configuration. |
+| **Codex / OpenAI** | `AGENTS.md` | Appended as a marked block at your project root. |
 
 ---
 
@@ -125,7 +126,8 @@ Every app starts with a perfect score of **100**. Points are deducted based on i
 * **95 - 100:** 🟢 Production ready. Ship with confidence.
 * **85 - 94:**  🟡 Nearly there. Fix remaining HIGH/MEDIUM issues before going live.
 * **70 - 84:**  🟠 Significant gaps. Address all CRITICAL and HIGH issues before shipping.
-* **Below 70:** 🔴 Prototype-grade. Do not expose to public traffic.
+* **50 - 69:**  🔴 Not production ready. Major work needed.
+* **Below 50:** 🔴 Prototype-grade. Do not expose to public traffic.
 
 ---
 
@@ -173,3 +175,4 @@ Contributions to expand `shipready` support (e.g. Drizzle ORM templates, Supabas
 Licensed under a [Custom Individual & Commercial Dual License](LICENSE). 
 * **Individual Use:** 100% Free for personal, non-commercial, and educational usage.
 * **Commercial & Organizational Use:** Requires a paid commercial license. Please contact `anubhavkakati2004@gmail.com` to arrange commercial licensing.
+

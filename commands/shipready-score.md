@@ -146,6 +146,8 @@ const scores = {
 
 ## 🚫 Automatic Deductions
 
+> These cross-cutting deductions apply when running the quick global rubric. For single-dimension audits (`/shipready:db`, `/shipready:security`), use the exact deduction tables in the corresponding `dimensions/*.md` file so every deduction maps to a specific rule and stays within that dimension's maximum points.
+
 | Violation | Points Deducted |
 |-----------|----------------|
 | Hardcoded secret | -5 per occurrence |

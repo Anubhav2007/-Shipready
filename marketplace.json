@@ -21,13 +21,13 @@
   ],
   "category": "Development",
   "icon": "🚢",
-  "repository": "https://github.com/yourusername/shipready",
-  "homepage": "https://github.com/yourusername/shipready",
-  "license": "MIT",
+  "repository": "https://github.com/Anubhav2007/-Shipready",
+  "homepage": "https://github.com/Anubhav2007/-Shipready",
+  "license": "SEE LICENSE IN LICENSE",
   "commands": [
     {
       "name": "/shipready",
-      "description": "Generate a production-grade app from a description",
+      "description": "Generate a production-grade app from a description (Pass 1 & Pass 2)",
       "usage": "/shipready [your app description in plain English]",
       "examples": [
         "/shipready restaurant booking app with admin panel and email confirmations",
@@ -38,9 +38,19 @@
       ]
     },
     {
-      "name": "/shipready help",
-      "description": "Show usage instructions and examples",
-      "usage": "/shipready help"
+      "name": "/shipready:db",
+      "description": "Audit an existing codebase against the Database dimension only",
+      "usage": "/shipready:db [path]"
+    },
+    {
+      "name": "/shipready:security",
+      "description": "Audit an existing codebase against the Security dimension only",
+      "usage": "/shipready:security [path]"
+    },
+    {
+      "name": "/shipready:score",
+      "description": "Compute a Ship Score breakdown across all 8 dimensions",
+      "usage": "/shipready:score [path]"
     }
   ],
   "capabilities": [
@@ -182,9 +192,10 @@
     }
   },
   "installation": {
-    "clone": "git clone https://github.com/yourusername/shipready.git",
-    "setup": "cd shipready && ./install.sh [project-name]",
-    "manual": "mkdir my-app && cd my-app && npm init -y"
+    "clone": "git clone https://github.com/Anubhav2007/-Shipready.git",
+    "setup_unix": "./install-skill.sh",
+    "setup_windows": ".\\install-skill.ps1",
+    "manual": "node bin/install.js"
   },
   "quick_start": {
     "command": "/shipready",
@@ -208,7 +219,7 @@
     "No inconsistent error shapes"
   ],
   "default_decisions": {
-    "auth": "Email/password with NextAuth.js",
+    "auth": "Email/password with NextAuth.js v4",
     "database": "PostgreSQL with Prisma",
     "email": "Resend + react-email",
     "deployment": "Vercel + Docker",
@@ -220,8 +231,7 @@
   },
   "support": {
     "email": "anubhav@example.com",
-    "issues": "https://github.com/yourusername/shipready/issues",
-    "discord": "https://discord.gg/shipready"
+    "issues": "https://github.com/Anubhav2007/-Shipready/issues"
   },
   "version_history": {
     "1.0.0": "Initial release - Complete Generation Mode with 8 production dimensions",

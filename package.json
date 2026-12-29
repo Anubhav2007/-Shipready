@@ -1,0 +1,38 @@
+{
+  "name": "shipready",
+  "version": "1.0.0",
+  "description": "Production-grade code generator and codebase auditor skill for Claude Code, Cursor, Windsurf, Cline, GitHub Copilot, and Codex.",
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Anubhav",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Anubhav2007/-Shipready.git"
+  },
+  "homepage": "https://github.com/Anubhav2007/-Shipready",
+  "bugs": {
+    "url": "https://github.com/Anubhav2007/-Shipready/issues"
+  },
+  "bin": {
+    "shipready": "bin/install.js"
+  },
+  "files": [
+    "bin/",
+    "commands/",
+    "dimensions/",
+    "templates/",
+    "SKILL.md",
+    "marketplace.json",
+    "install-skill.sh",
+    "install-skill.ps1",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node bin/install.js",
+    "check": "node --check bin/install.js && node bin/install.js --check",
+    "dry-run": "node bin/install.js --dry-run"
+  }
+}

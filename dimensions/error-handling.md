@@ -110,12 +110,15 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
+import { bookingIdSchema } from '@/lib/validations/booking'
 import {
   unauthorizedResponse,
+  validationErrorResponse,
   notFoundResponse,
   forbiddenResponse,
   internalErrorResponse,
 } from '@/lib/api-response'
+import { Prisma } from '@prisma/client'
 import { NextResponse } from 'next/server'
 
 export async function DELETE(
@@ -126,8 +129,11 @@ export async function DELETE(
     const session = await getServerSession(authOptions)
     if (!session) return unauthorizedResponse()
 
+    const parsedParams = bookingIdSchema.safeParse(params)
+    if (!parsedParams.success) return validationErrorResponse(parsedParams.error)
+
     const booking = await prisma.booking.findUnique({
-      where: { id: params.id },
+      where: { id: parsedParams.data.id },
       select: { userId: true },
     })
 
@@ -136,9 +142,12 @@ export async function DELETE(
       return forbiddenResponse()
     }
 
-    await prisma.booking.delete({ where: { id: params.id } })
+    await prisma.booking.delete({ where: { id: parsedParams.data.id } })
     return NextResponse.json({ success: true })
   } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
+      return notFoundResponse('Booking')
+    }
     logger.error({ err, route: 'DELETE /api/v1/bookings/[id]' }, 'Failed to delete booking')
     return internalErrorResponse()
   }
@@ -183,7 +192,9 @@ logger.info({ userId }, 'User logged in')
 logger.error({ err, userId }, 'Login failed')
 ```
 
-**Exception:** Client-side (`'use client'`) components running in the browser have no access to the server Pino instance. Browser-side debug logging should be removed before shipping, not replaced with `console.log` left in production code. If client-side error reporting is needed, send it to an API route that logs server-side via Pino.
+**Exceptions:**
+- Client-side (`'use client'`) components running in the browser have no access to the server Pino instance. Remove debug `console.log` statements before shipping; if client-side error reporting is needed, send errors to a server API route that logs via Pino.
+- Bootstrap/standalone scripts (`src/lib/env.ts` before logger initialization, and `prisma/seed.ts` CLI output) may write to stdout/stderr directly.
 
 ### 3.2 — Logger configuration (recap from Phase 3)
 

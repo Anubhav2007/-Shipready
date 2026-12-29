@@ -24,8 +24,8 @@ Every generated app MUST have a multi-stage Dockerfile. Single-stage Dockerfiles
 
 | Stage | Base | Purpose |
 |---|---|---|
-| `deps` | `node:20-alpine` | Install production dependencies only (`npm ci --only=production`) |
-| `builder` | `node:20-alpine` | Full build including devDependencies, runs `prisma generate` and `npm run build` |
+| `deps` | `node:20-alpine` | Install dependencies (`npm ci`) for the build stage |
+| `builder` | `node:20-alpine` | Runs `prisma generate` and `npm run build` |
 | `runner` | `node:20-alpine` | Minimal production image, copies only build output |
 
 ### Security requirements
@@ -39,7 +39,7 @@ Every generated app MUST have a multi-stage Dockerfile. Single-stage Dockerfiles
 - **No secrets in the image.** Never use `ENV` for runtime secrets. All secrets must be injected at container runtime via environment variables or a secrets manager.
 - **No `.env` files copied into the image.** Add `.env*` to `.dockerignore`.
 - **Pin the base image tag.** `node:20-alpine` is acceptable. `node:latest` is prohibited.
-- **`EXPOSE` must match the actual port.** If `PORT` is configurable via env, set `ENV PORT 3000` as default and reference it in `CMD`.
+- **`EXPOSE` must match the actual port.** If `PORT` is configurable via env, set `ENV PORT=3000` as default and reference it in `CMD`.
 
 ### `.dockerignore` requirements
 
@@ -53,7 +53,6 @@ node_modules
 .gitignore
 README.md
 SHIPREADY.md
-prisma/migrations
 ```
 
 ### Standard Dockerfile template
@@ -61,29 +60,27 @@ prisma/migrations
 ```dockerfile
 FROM node:20-alpine AS base
 
-# ── Stage 1: Install production deps ──────────────────────────────────────────
+# ── Stage 1: Install full deps for build ─────────────────────────────────────
 FROM base AS deps
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --only=production
+RUN npm ci
 
 # ── Stage 2: Build ────────────────────────────────────────────────────────────
 FROM base AS builder
 WORKDIR /app
-COPY package*.json ./
-RUN npm ci
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npx prisma generate
-ENV NEXT_TELEMETRY_DISABLED 1
+ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 # ── Stage 3: Production runner ────────────────────────────────────────────────
 FROM base AS runner
 WORKDIR /app
-ENV NODE_ENV production
-ENV NEXT_TELEMETRY_DISABLED 1
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
 
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
@@ -91,10 +88,12 @@ RUN adduser --system --uid 1001 nextjs
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 
 USER nextjs
 EXPOSE 3000
-ENV PORT 3000
+ENV PORT=3000
+ENV HOSTNAME="0.0.0.0"
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD wget -qO- http://localhost:3000/api/health || exit 1
@@ -136,8 +135,6 @@ CMD ["node", "server.js"]
 ### Standard docker-compose.yml template
 
 ```yaml
-version: '3.9'
-
 services:
   db:
     image: postgres:16-alpine
@@ -179,6 +176,9 @@ services:
     ports:
       - "3000:3000"
     env_file: .env.local
+    environment:
+      # Override localhost hostnames so the container connects to sibling Compose services
+      DATABASE_URL: postgresql://${POSTGRES_USER:-appuser}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-appdb}
     depends_on:
       db:
         condition: service_healthy
@@ -195,6 +195,8 @@ volumes:
   postgres_data:
   redis_data:
 ```
+
+> **Note on Redis protocol:** `@upstash/redis` speaks Upstash's HTTP REST API, while the `redis:7-alpine` image speaks the Redis TCP protocol (port 6379). For local Docker rate limiting with `@upstash/redis`, either point `UPSTASH_REDIS_REST_*` at an Upstash dev database, run a REST proxy (e.g. `serverless-redis-http`), or use an `ioredis` client when running against self-hosted Redis.
 
 ---
 
@@ -438,10 +440,14 @@ jobs:
     runs-on: ubuntu-latest
     needs: lint
     env:
-      # Dummy values for build-time env validation
+      # Dummy values for build-time env validation (must cover every required var in src/lib/env.ts)
       DATABASE_URL: postgresql://user:pass@localhost:5432/db
       NEXTAUTH_SECRET: ci-secret-at-least-32-characters-long
       NEXTAUTH_URL: http://localhost:3000
+      RESEND_API_KEY: re_ci_dummy_key
+      EMAIL_FROM: noreply@example.com
+      UPSTASH_REDIS_REST_URL: https://ci.upstash.io
+      UPSTASH_REDIS_REST_TOKEN: ci-dummy-token
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

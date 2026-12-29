@@ -100,7 +100,6 @@ export default function BookingsLoading() {
 
 import { useEffect } from 'react'
 import { Button } from '@/components/ui/Button'
-import { logger } from '@/lib/logger'
 
 interface ErrorProps {
   error: Error & { digest?: string }
@@ -109,7 +108,15 @@ interface ErrorProps {
 
 export default function GlobalError({ error, reset }: ErrorProps) {
   useEffect(() => {
-    logger.error({ err: error, digest: error.digest }, 'Unhandled route error')
+    // Report to a server-side logging/monitoring endpoint — do not import Pino
+    // in a client component (Pino is server-only).
+    void fetch('/api/v1/client-errors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: error.message, digest: error.digest }),
+    }).catch(() => {
+      // Never throw from an error boundary reporter
+    })
   }, [error])
 
   return (
@@ -249,6 +256,7 @@ Every form must implement:
 | **Idle** | Default state. All fields enabled. Submit button shows label. |
 | **Submitting** | Submit button shows spinner + "Saving..." text. All fields disabled. Prevents double submission. |
 | **Error** | Field-level errors shown inline below each field. Form-level errors shown in an `<Alert>` above the submit button. |
+| **Success** | Clear inline confirmation message (or toast + redirect) shown after a successful submission. |
 
 **Standard form implementation:**
 ```typescript
@@ -266,8 +274,9 @@ import { useState } from 'react'
 
 type CreateBookingInput = z.infer<typeof createBookingSchema>
 
-export function CreateBookingForm() {
+export function CreateBookingForm({ restaurantId }: { restaurantId: string }) {
   const [serverError, setServerError] = useState<string | null>(null)
+  const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
   const {
     register,
@@ -276,10 +285,12 @@ export function CreateBookingForm() {
     reset,
   } = useForm<CreateBookingInput>({
     resolver: zodResolver(createBookingSchema),
+    defaultValues: { restaurantId, guestCount: 2 },
   })
 
   async function onSubmit(data: CreateBookingInput) {
     setServerError(null)
+    setSuccessMessage(null)
     try {
       const response = await fetch('/api/v1/bookings', {
         method: 'POST',
@@ -291,8 +302,8 @@ export function CreateBookingForm() {
         setServerError(err.error ?? 'Failed to create booking. Please try again.')
         return
       }
-      reset()
-      // navigate or show success toast
+      reset({ restaurantId, guestCount: 2 })
+      setSuccessMessage('Booking confirmed. Check your email for details.')
     } catch {
       setServerError('Network error. Please check your connection and try again.')
     }
@@ -305,21 +316,50 @@ export function CreateBookingForm() {
           {serverError}
         </Alert>
       )}
+      {successMessage && (
+        <Alert role="status">
+          {successMessage}
+        </Alert>
+      )}
+
+      <input type="hidden" {...register('restaurantId')} />
 
       <div>
-        <label htmlFor="guestName" className="text-sm font-medium">
-          Guest name <span aria-hidden="true">*</span>
+        <label htmlFor="guestCount" className="text-sm font-medium">
+          Number of guests <span aria-hidden="true">*</span>
         </label>
         <Input
-          id="guestName"
-          {...register('guestName')}
+          id="guestCount"
+          type="number"
+          min={1}
+          max={20}
+          {...register('guestCount', { valueAsNumber: true })}
           disabled={isSubmitting}
-          aria-describedby={errors.guestName ? 'guestName-error' : undefined}
-          aria-invalid={!!errors.guestName}
+          aria-describedby={errors.guestCount ? 'guestCount-error' : undefined}
+          aria-invalid={!!errors.guestCount}
         />
-        {errors.guestName && (
-          <p id="guestName-error" className="text-sm text-destructive mt-1" role="alert">
-            {errors.guestName.message}
+        {errors.guestCount && (
+          <p id="guestCount-error" className="text-sm text-destructive mt-1" role="alert">
+            {errors.guestCount.message}
+          </p>
+        )}
+      </div>
+
+      <div>
+        <label htmlFor="date" className="text-sm font-medium">
+          Date &amp; time <span aria-hidden="true">*</span>
+        </label>
+        <Input
+          id="date"
+          type="datetime-local"
+          {...register('date')}
+          disabled={isSubmitting}
+          aria-describedby={errors.date ? 'date-error' : undefined}
+          aria-invalid={!!errors.date}
+        />
+        {errors.date && (
+          <p id="date-error" className="text-sm text-destructive mt-1" role="alert">
+            {errors.date.message}
           </p>
         )}
       </div>
@@ -443,12 +483,13 @@ src/components/
 - `ui/` components MUST have zero business logic. They render what they receive via props. No `fetch` calls. No routing. No feature-specific state.
 - Feature components live in `components/[feature]/` and MAY contain feature-specific logic.
 - Pages (`app/*/page.tsx`) orchestrate data fetching and compose feature components. They do NOT contain JSX business logic beyond layout.
-- Every `ui/` component MUST support a `className` prop for layout overrides (use `cn()` from `class-variance-authority`).
+- Every `ui/` component MUST support a `className` prop for layout overrides (use `cn()` from `@/lib/utils`, built with `clsx` + `tailwind-merge`).
 
 ### Button variant system
 
 ```typescript
 // src/components/ui/Button.tsx
+import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 import { forwardRef } from 'react'
@@ -485,13 +526,16 @@ export interface ButtonProps
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, ...props }, ref) => (
-    <button
-      ref={ref}
-      className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
-    />
-  )
+  ({ className, variant, size, asChild = false, ...props }, ref) => {
+    const Comp = asChild ? Slot : 'button'
+    return (
+      <Comp
+        ref={ref}
+        className={cn(buttonVariants({ variant, size, className }))}
+        {...props}
+      />
+    )
+  }
 )
 Button.displayName = 'Button'
 ```
@@ -521,7 +565,7 @@ export function Pagination({ currentPage, totalPages, onPageChange }: Pagination
       >
         Previous
       </button>
-      <span aria-current="page" className="text-sm">
+      <span aria-live="polite" className="text-sm">
         Page {currentPage} of {totalPages}
       </span>
       <button

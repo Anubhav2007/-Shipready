@@ -18,9 +18,9 @@
 
 ## Rule 1 — Authentication
 
-### 1.1 — NextAuth v5 is the default
+### 1.1 — NextAuth.js v4 is the default
 
-Every app with any concept of a "user" MUST implement full authentication via NextAuth v5, even if not explicitly requested. Login-implied keywords ("user", "account", "dashboard", "profile", "admin") trigger this by default.
+Every app with any concept of a "user" MUST implement full authentication via NextAuth.js v4, even if not explicitly requested. Login-implied keywords ("user", "account", "dashboard", "profile", "admin") trigger this by default.
 
 ### 1.2 — Password hashing
 
@@ -53,6 +53,7 @@ import { prisma } from './prisma'
 import { verifyPassword } from './auth/password'
 import { loginSchema } from './validations/auth'
 import { logger } from './logger'
+import { env } from './env'
 
 export const authOptions: NextAuthOptions = {
   adapter: PrismaAdapter(prisma),
@@ -72,8 +73,8 @@ export const authOptions: NextAuthOptions = {
 
         // Constant-shape response regardless of which check fails —
         // prevents user-enumeration via timing or error differences.
-        if (!user) {
-          logger.warn({ email: parsed.data.email }, 'Login attempt: unknown email')
+        if (!user || !user.password) {
+          logger.warn({ email: parsed.data.email }, 'Login attempt: unknown email or OAuth-only account')
           return null
         }
 
@@ -103,7 +104,7 @@ export const authOptions: NextAuthOptions = {
       return session
     },
   },
-  secret: process.env.NEXTAUTH_SECRET,
+  secret: env.NEXTAUTH_SECRET,
 }
 ```
 
@@ -141,7 +142,14 @@ import { NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import type { NextRequest } from 'next/server'
 
-const PUBLIC_PATHS = ['/login', '/register', '/api/health', '/api/auth']
+const PUBLIC_PATHS = [
+  '/login',
+  '/register',
+  '/api/health',
+  '/api/auth',
+  '/api/v1/auth/register',
+  '/api/v1/auth/forgot-password',
+]
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
@@ -165,6 +173,9 @@ export async function middleware(request: NextRequest) {
   if (pathname.startsWith('/admin') && token.role !== 'ADMIN') {
     return NextResponse.redirect(new URL('/', request.url))
   }
+  if (pathname.startsWith('/api/admin') && token.role !== 'ADMIN') {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
 
   return applySecurityHeaders(NextResponse.next())
 }
@@ -173,11 +184,16 @@ function applySecurityHeaders(response: NextResponse) {
   response.headers.set('X-Frame-Options', 'DENY')
   response.headers.set('X-Content-Type-Options', 'nosniff')
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
-  response.headers.set('X-XSS-Protection', '1; mode=block')
   response.headers.set(
     'Permissions-Policy',
     'camera=(), microphone=(), geolocation=()'
   )
+  if (process.env.NODE_ENV === 'production') {
+    response.headers.set(
+      'Strict-Transport-Security',
+      'max-age=63072000; includeSubDomains'
+    )
+  }
   return response
 }
 
@@ -325,12 +341,7 @@ If file/image upload is implied, validate:
 ```typescript
 // src/lib/rate-limit.ts
 import { Ratelimit } from '@upstash/ratelimit'
-import { Redis } from '@upstash/redis'
-
-const redis = new Redis({
-  url: process.env.UPSTASH_REDIS_REST_URL!,
-  token: process.env.UPSTASH_REDIS_REST_TOKEN!,
-})
+import { redis } from './redis'
 
 export const authRateLimit = new Ratelimit({
   redis,
@@ -342,6 +353,12 @@ export const apiRateLimit = new Ratelimit({
   redis,
   limiter: Ratelimit.slidingWindow(100, '1 m'),
   prefix: 'ratelimit:api',
+})
+
+export const publicRateLimit = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(20, '1 m'),
+  prefix: 'ratelimit:public',
 })
 ```
 
@@ -390,7 +407,7 @@ response.headers.set('Access-Control-Allow-Origin', '*')
 
 // ✅ Required
 const ALLOWED_ORIGINS = [
-  process.env.NEXTAUTH_URL!,
+  env.NEXTAUTH_URL,
   'https://app.example.com',
 ]
 
@@ -433,11 +450,11 @@ if (origin && ALLOWED_ORIGINS.includes(origin)) {
 
 ## Checklist (use before scoring)
 
-- [ ] NextAuth v5 configured with Credentials provider (+ OAuth if implied)
+- [ ] NextAuth.js v4 configured with Credentials provider (+ OAuth if implied)
 - [ ] Passwords hashed with bcrypt, cost ≥ 12
 - [ ] No plaintext or reversibly-encrypted passwords anywhere
 - [ ] `middleware.ts` enforces auth on all protected routes
-- [ ] `middleware.ts` enforces role check on `/admin/*`
+- [ ] `middleware.ts` enforces role check on `/admin/*` and `/api/admin/*`
 - [ ] Admin layout has server-side role re-check (defense in depth)
 - [ ] Every resource mutation route checks `resource.userId === session.user.id` or admin role
 - [ ] Every API route validates input with a Zod schema

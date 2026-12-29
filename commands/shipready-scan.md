@@ -119,19 +119,19 @@ Branch: [current branch]
 - No authentication
 - Unprotected admin routes
 
-**🟡 High Priority Issues (Fix Soon)**
+**🟠 High Priority Issues (Fix Soon)**
 - Missing health checks
 - No logging
 - Poor error handling
 - Missing migrations
 
-**🟢 Medium Priority Issues (Fix When Possible)**
+**🟡 Medium Priority Issues (Fix When Possible)**
 - Missing loading states
 - No pagination
 - Missing indexes
 - No documentation
 
-**⚪ Low Priority Issues (Nice to Have)**
+**🔵 Low Priority Issues (Nice to Have)**
 - Code style issues
 - Minor optimizations
 - Additional comments
